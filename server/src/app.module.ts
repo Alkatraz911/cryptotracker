@@ -50,6 +50,10 @@ import { splitDatabaseUrl } from './db-connection.util';
           // connection string from the managed Postgres provider (Neon/Supabase
           // both offer one — see DEPLOYMENT.md). Harmless for local/non-Vercel use.
           extra: { max: 5 },
+          // TypeORM's default is 10 connect retries × 3 s: an unreachable DB
+          // keeps a serverless invocation hanging 30 s+ before it dies. Under
+          // Vercel give up fast so api/index.ts can answer with a clear 503.
+          ...(process.env.VERCEL ? { retryAttempts: 1, retryDelay: 1000 } : {}),
         };
       },
     }),

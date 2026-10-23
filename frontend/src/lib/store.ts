@@ -26,7 +26,14 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { ...(init.headers as any) };
   if (init.body) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(BASE + path, { ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, { ...init, headers });
+  } catch {
+    // Network failure, or a crashed backend whose error page carries no CORS
+    // headers — the browser reports both as a bare "Failed to fetch".
+    throw new Error(tr("Сервер недоступен — попробуйте позже"));
+  }
   if (res.status === 401) {
     setToken(null);
     onUnauthorized?.();
