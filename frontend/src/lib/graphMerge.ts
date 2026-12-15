@@ -5,7 +5,7 @@ import {
   type BuiltGraph, type EdgeType, type GAnnotation, type GEdge, type GNode,
 } from "./graph";
 import {
-  addressUrl, networkColor, txUrl, walletNodeId, type Network,
+  tonAddress, addressUrl, networkColor, txUrl, walletNodeId, type Network,
 } from "./explorers";
 import type { OrbiterHop } from "./store";
 
@@ -378,6 +378,7 @@ export function unmergeEntity(graph: BuiltGraph, entityId: string): BuiltGraph {
 
 // --- manual building blocks ------------------------------------------------
 export function walletNode(net: Network, address: string): GNode {
+  if (net === "TON") address = tonAddress(address) ?? address;
   const nets = net !== "UNKNOWN" ? [net] : [];
   return {
     id: walletNodeId(net, address),

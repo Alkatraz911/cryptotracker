@@ -4,17 +4,18 @@ import { Repository } from 'typeorm';
 import type { TransferItem } from './providers/evm.provider';
 import { TokenContract, TokenStatus } from './entities/token-contract.entity';
 import { classifyToken } from './token-classifier';
+import { TON_USDT } from './providers/ton.provider';
 
 const PLATFORMS: Record<string, string> = {
-  SOLANA: 'solana', ETH: 'ethereum', BSC: 'binance-smart-chain', POLYGON: 'polygon-pos',
+  TON: 'the-open-network', SOLANA: 'solana', ETH: 'ethereum', BSC: 'binance-smart-chain', POLYGON: 'polygon-pos',
   ARBITRUM: 'arbitrum-one', BASE: 'base', TRON: 'tron',
 };
 const NATIVE: Record<string, string> = {
-  SOLANA: 'SOL', ETH: 'ETH', BSC: 'BNB', POLYGON: 'POL', ARBITRUM: 'ETH', BASE: 'ETH', TRON: 'TRX',
+  TON: 'GRAM', SOLANA: 'SOL', ETH: 'ETH', BSC: 'BNB', POLYGON: 'POL', ARBITRUM: 'ETH', BASE: 'ETH', TRON: 'TRX',
 };
 const MAJORS = new Set(['USDT', 'USDC', 'DAI', 'WETH', 'WBTC', 'ETH', 'BNB', 'TRX', 'SOL', 'BUSD', 'FDUSD', 'TUSD', 'USDD', 'PYUSD']);
 const ADDRESS: Record<string, RegExp> = {
-  SOLANA: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/, TRON: /^T[1-9A-HJ-NP-Za-km-z]{33}$/,
+  TON: /^(0|-1):[a-f0-9]{64}$/i, SOLANA: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/, TRON: /^T[1-9A-HJ-NP-Za-km-z]{33}$/,
 };
 export const tokenKey = (network: string, contract: string) => `${network.toUpperCase()}:${contract.startsWith('0x') ? contract.toLowerCase() : contract}`;
 
@@ -71,9 +72,10 @@ export class TokenRegistryService {
     for (const t of transfers) if (t.contract) seen.set(tokenKey(t.network, t.contract), t);
     if (!seen.size) return;
     const map = await this.map();
-    const needsClassify = [...seen].filter(([key]) => !map.has(key));
+    const needsClassify = [...seen].filter(([key]) => !map.has(key) && key !== tokenKey('TON', TON_USDT));
     const gecko = needsClassify.length ? await this.coinGecko() : null;
     const trusted = [...map.values()].filter((r) => r.status === 'trusted');
+    trusted.push({ network: 'TON', contract: TON_USDT, symbol: 'USDT' } as TokenContract);
     if (gecko) for (const [key, coin] of gecko) {
       if (MAJORS.has(coin.symbol.toUpperCase())) trusted.push({ network: key.slice(0, key.indexOf(':')), contract: key.slice(key.indexOf(':') + 1), symbol: coin.symbol } as TokenContract);
     }
@@ -86,7 +88,9 @@ export class TokenRegistryService {
         continue;
       }
       const match = gecko?.get(key);
-      const result = classifyToken({ network: t.network, contract, symbol: t.asset, name: t.tokenName, coingeckoId: match?.id }, trusted);
+      const result = t.network === 'TON' && contract === TON_USDT
+        ? { status: 'trusted' as const, reason: null, source: 'heuristic' as const }
+        : classifyToken({ network: t.network, contract, symbol: t.asset, name: t.tokenName, coingeckoId: match?.id }, trusted);
       const row = this.repo.create({ network: t.network, contract, symbol: t.asset && t.asset !== 'SPL' ? t.asset : match?.symbol || t.asset || null,
         name: t.tokenName || match?.name || null, decimals: null, status: result.status, source: result.source,
         reason: result.reason, coingeckoId: match?.id || null, seenCount: 1, firstSeen: new Date(), lastSeen: new Date(), updatedBy: null, updatedAt: new Date() });
@@ -120,7 +124,7 @@ export class TokenRegistryService {
 
   async setStatus(input: { network: string; contract: string; status: TokenStatus; reason?: string }, by: string): Promise<TokenContract> {
     const network = input.network.toUpperCase();
-    const contract = input.contract.startsWith('0x') ? input.contract.toLowerCase() : input.contract;
+    const contract = network === 'TON' || input.contract.startsWith('0x') ? input.contract.toLowerCase() : input.contract;
     if (!PLATFORMS[network] || !(ADDRESS[network] ?? /^0x[0-9a-f]{40}$/).test(contract)) throw new BadRequestException('Invalid network or contract');
     const current = await this.repo.findOneBy({ network, contract });
     const row = this.repo.create({ ...current, network, contract, symbol: current?.symbol ?? null, name: current?.name ?? null,

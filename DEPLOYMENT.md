@@ -62,6 +62,8 @@ that ends up.
     models in that list (they spend the key owner's credits).
   - `ETHERSCAN_API_KEY`, `TRONSCAN_API_KEY`, `SOLSCAN_API_KEY`,
     `HELIUS_API_KEY` — as already used locally.
+  - `TONCENTER_API_KEY` is optional for native GRAM on TON mainnet. Set it on
+    the server for higher request limits when fetching wallet histories.
   - `NODEREAL_API_KEY` — BSC history comes from NodeReal (BscScan blocks
     server-side fetches). Without it the shared public endpoint is used, which
     throttles under real traffic, so set it here as well as locally.

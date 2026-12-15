@@ -9,6 +9,7 @@ import { LabelRegistryService } from './label-registry.service';
 import { DepositInferenceService } from './deposit-inference.service';
 import { EvmProvider } from './providers/evm.provider';
 import { TronProvider } from './providers/tron.provider';
+import { TonProvider } from './providers/ton.provider';
 import { SolanaProvider } from './providers/solana.provider';
 import { OrbiterProvider } from './providers/orbiter.provider';
 import { DebridgeProvider } from './providers/debridge.provider';
@@ -27,7 +28,7 @@ import { TokenRegistryService } from './token-registry.service';
   imports: [TypeOrmModule.forFeature([BridgeAddress, AddressLabel, ProviderHealthEntry, TokenContract])],
   providers: [
     ExplorerService, BridgeRegistryService, LabelRegistryService, TokenRegistryService, DepositInferenceService, ProviderHealthService,
-    EvmProvider, TronProvider, SolanaProvider, OrbiterProvider, DebridgeProvider, PriceProvider,
+    EvmProvider, TonProvider, TronProvider, SolanaProvider, OrbiterProvider, DebridgeProvider, PriceProvider,
     BridgeHubService, OrbiterAdapter, DebridgeAdapter, LifiAdapter, AcrossAdapter,
   ],
   controllers: [ExplorerController],

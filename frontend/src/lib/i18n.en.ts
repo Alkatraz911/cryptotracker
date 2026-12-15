@@ -3,6 +3,8 @@
 // Placeholders in braces ({n}, {name}) are filled by tr() and must survive
 // translation; their order may change.
 export const EN: Record<string, string> = {
+  "Сеть не поддерживается": "Unsupported network",
+  "Выберите сеть": "Choose network",
   "↑ Импорт дела (JSON)": "↑ Import case (JSON)",
   "Дело импортировано из JSON": "Case imported from JSON",
   "Не удалось открыть файл. Выберите JSON дела из CryptoTracker.": "Could not open file. Select a CryptoTracker case JSON file.",

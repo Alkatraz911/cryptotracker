@@ -7,6 +7,7 @@ export type Network =
   | "POLYGON"
   | "ARBITRUM"
   | "BASE"
+  | "TON"
   | "TRON"
   | "SOLANA"
   | "UNKNOWN";
@@ -55,6 +56,11 @@ export const EXPLORERS: Record<Exclude<Network, "UNKNOWN">, ExplorerDef> = {
     tx: (h) => `https://basescan.org/tx/${h}`,
     color: "#0052ff",
   },
+  TON: {
+    name: "Tonviewer", host: "tonviewer.com", color: "#30A1F5",
+    addr: a => "https://tonviewer.com/" + a,
+    tx: h => "https://tonviewer.com/transaction/" + h,
+  },
   TRON: {
     name: "Tronscan",
     host: "tronscan.org",
@@ -72,6 +78,7 @@ export const EXPLORERS: Record<Exclude<Network, "UNKNOWN">, ExplorerDef> = {
 };
 
 export const ALL_NETWORKS: Network[] = [
+  "TON",
   "TRON",
   "SOLANA",
   "BSC",
@@ -83,6 +90,7 @@ export const ALL_NETWORKS: Network[] = [
 
 // Map many exchange/explorer spellings to our canonical network code.
 const NETWORK_ALIASES: Record<string, Network> = {
+  ton: "TON", gram: "TON", toncoin: "TON", "gram (ton)": "TON", "gram(ton)": "TON", "the open network": "TON",
   // TRON
   trx: "TRON", tron: "TRON", trc20: "TRON", trc: "TRON", "tron (trc20)": "TRON",
   // Ethereum
@@ -115,6 +123,7 @@ const EXTRA_HOSTS: Array<[string, Network]> = [
   ["solanabeach.io", "SOLANA"],
   ["xray.helius.xyz", "SOLANA"],
   ["solana.hashflow.com", "SOLANA"],
+  ["tonscan.org", "TON"],
   ["tronscan.io", "TRON"],
   ["explorer.tron.network", "TRON"],
 ];
@@ -133,6 +142,10 @@ export function networkFromUrl(url: string): Network {
 
 // Pull a tx hash out of an explorer URL (handles /tx/, /transaction/, query).
 export function hashFromUrl(url: string): string | null {
+  if (networkFromUrl(url) === "TON") {
+    const ref = parseExplorerUrl(url);
+    return ref?.kind === "tx" ? ref.id : null;
+  }
   const m = url.match(/(?:tx|transaction)[/=]([0-9a-zA-Z]+)/);
   if (m) return m[1];
   // tronscan style: /#/transaction/HASH already covered; fallback to last seg
@@ -140,12 +153,38 @@ export function hashFromUrl(url: string): string | null {
   return seg && seg.length >= 16 ? seg : null;
 }
 
+function decodeTonBase64(s: string) {
+  return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+}
+const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+
+export function tonHash(s: string): string | null {
+  if (/^[a-f0-9]{64}$/i.test(s)) return s.toLowerCase();
+  return /^[\w+/-]{43}=?$/.test(s) ? hex(decodeTonBase64(s)) : null;
+}
+
+// Both bounce modes identify the same account. Reject testnet tags and bad CRC16.
+export function tonAddress(s: string): string | null {
+  if (/^(0|-1):[a-f0-9]{64}$/i.test(s)) return s.toLowerCase();
+  if (!/^[\w+/-]{48}$/.test(s)) return null;
+  const bytes = decodeTonBase64(s);
+  if (![17, 81].includes(bytes[0]) || ![0, 255].includes(bytes[1])) return null;
+  let crc = 0;
+  for (const byte of bytes.subarray(0, 34)) {
+    crc ^= byte << 8;
+    for (let bit = 0; bit < 8; bit++) crc = ((crc << 1) ^ (crc & 0x8000 ? 0x1021 : 0)) & 0xffff;
+  }
+  if (crc !== bytes[34] * 256 + bytes[35]) return null;
+  return (bytes[1] ? "-1:" : "0:") + hex(bytes.subarray(2, 34));
+}
+
 // Guess network from address/hash shape when nothing else is known.
 export function networkFromAddress(addr: string): Network {
+  if (tonAddress(addr)) return "TON";
   if (/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(addr)) return "TRON";
   if (/^0x[0-9a-fA-F]{40}$/.test(addr)) return "ETH"; // EVM; chain unknown -> default ETH
   // Solana: base58, 32-88 chars — covers both wallet addresses (32-44) and tx signatures (87-88)
-  if (/^[1-9A-HJ-NP-Za-km-z]{32,88}$/.test(addr)) return "SOLANA";
+  if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$|^[1-9A-HJ-NP-Za-km-z]{87,88}$/.test(addr)) return "SOLANA";
   return "UNKNOWN";
 }
 
@@ -166,22 +205,27 @@ export function isEvmAddress(addr: string): boolean {
 // address regardless of network (so the same actor on ETH+BSC is ONE node).
 // Non-EVM (TRON/Solana) keep the network since their address formats differ.
 export function walletNodeId(net: Network, address: string): string {
+  if (net === "TON") address = tonAddress(address) ?? address;
   if (isEvmAddress(address)) return `W:EVM:${address.toLowerCase()}`;
   return `W:${net}:${addrKey(address)}`;
 }
 
+export function supportedNetwork(net: unknown): net is Exclude<Network, "UNKNOWN"> {
+  return typeof net === "string" && Object.prototype.hasOwnProperty.call(EXPLORERS, net);
+}
+
 export function addressUrl(net: Network, addr: string): string | null {
-  if (net === "UNKNOWN") return null;
+  if (!supportedNetwork(net)) return null;
   return EXPLORERS[net].addr(addr);
 }
 
 export function txUrl(net: Network, hash: string): string | null {
-  if (net === "UNKNOWN") return null;
+  if (!supportedNetwork(net)) return null;
   return EXPLORERS[net].tx(hash);
 }
 
 export function networkColor(net: Network): string {
-  return net === "UNKNOWN" ? "#6b7280" : EXPLORERS[net].color;
+  return !supportedNetwork(net) ? "#6b7280" : EXPLORERS[net].color;
 }
 
 export function addressFromUrl(url: string): string | null {
@@ -201,6 +245,14 @@ export function parseExplorerUrl(url: string): ExplorerRef | null {
   const u = url.trim();
   if (!u) return null;
   let network = networkFromUrl(u);
+  if (network === "TON") {
+    const match = u.match(/^https?:\/\/(?:www\.)?(?:tonviewer\.com|tonscan\.org)\/(?:address\/)?([^?#]+?)\/?(?:[?#]|$)/i);
+    if (!match) return null;
+    const address = tonAddress(match[1]);
+    if (address) return { kind: "address", network, id: address };
+    const hash = tonHash(match[1].replace(/^(tx|transaction)\//, ""));
+    return hash ? { kind: "tx", network, id: hash } : null;
+  }
   if (/\/(tx|transaction)[/=]/i.test(u)) {
     const id = hashFromUrl(u);
     if (!id) return null;
@@ -221,9 +273,9 @@ export function parseExplorerUrl(url: string): ExplorerRef | null {
 // (device-risk check), so the app links there for the investigator to read the
 // tag and save it to the shared label registry.
 const OKX_SLUGS: Record<Exclude<Network, "UNKNOWN">, string> = {
-  ETH: "ethereum", BSC: "bsc", POLYGON: "polygon", ARBITRUM: "arbitrum-one", BASE: "base", TRON: "tron", SOLANA: "sol",
+  ETH: "ethereum", BSC: "bsc", POLYGON: "polygon", ARBITRUM: "arbitrum-one", BASE: "base", TON: "ton", TRON: "tron", SOLANA: "sol",
 };
 export function okxAddressUrl(net: Network, addr: string): string | null {
-  if (net === "UNKNOWN") return null;
+  if (!supportedNetwork(net)) return null;
   return `https://web3.okx.com/explorer/${OKX_SLUGS[net]}/${net === "SOLANA" ? "account" : "address"}/${addr}`;
 }

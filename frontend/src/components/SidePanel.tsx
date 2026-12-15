@@ -5,7 +5,7 @@ const AiChat = lazy(() => import("./AiChat"));
 import { store, type AiMsg, type NodeNetCache, type SourceStatus, type Transfer, type WalletBalance } from "../lib/store";
 import { transfersSubgraph, bridgeSubgraph, annotationsForNodeView } from "../lib/graphMerge";
 import { chainIdForNode, bridgeForTx, bridgeAnchorForTx } from "../lib/orbiter";
-import { ALL_NETWORKS, networkColor, okxAddressUrl, txUrl, walletNodeId, type Network } from "../lib/explorers";
+import { supportedNetwork, ALL_NETWORKS, networkColor, okxAddressUrl, txUrl, walletNodeId, type Network } from "../lib/explorers";
 import { nodeIsRisky } from "../lib/tags";
 import { assetKey, hasUsdValue, readShowAllTransfers, transferIsVisible, writeShowAllTransfers } from "../lib/transferVisibility";
 import type { AnnotationKind, BuiltGraph, GAnnotation, GEdge, GNode } from "../lib/graph";
@@ -101,7 +101,7 @@ export default function SidePanel(props: Props) {
   // and its edge label pick up the date.
   const [dateBusy, setDateBusy] = useState(false);
   useEffect(() => {
-    if (node.kind !== "Tx" || node.timestamp != null || !node.hash || !node.net || node.net === "UNKNOWN") return;
+    if (node.kind !== "Tx" || node.timestamp != null || !node.hash || !supportedNetwork(node.net)) return;
     let cancelled = false;
     setDateBusy(true);
     store.explorerTx(node.net, node.hash)
@@ -116,9 +116,9 @@ export default function SidePanel(props: Props) {
   const nets = useMemo<Network[]>(() => {
     if (!isWallet) return [];
     const ns = node.nets?.length ? node.nets : (node.net && node.net !== "UNKNOWN" ? [node.net] : []);
-    return ns.length ? ns : ["ETH"];
+    return ns.filter(supportedNetwork);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id]);
+  }, [node.id, node.net, node.nets]);
 
   const [activeNet, setActiveNet] = useState<Network>(nets[0]);
   // Transfers + balance loaded per network — the metrics, the Транзакции table
@@ -178,14 +178,14 @@ export default function SidePanel(props: Props) {
     }
     setByNet(seededTx);
     setBalByNet(seededBal);
-    const primary = (node.net && node.net !== "UNKNOWN" ? node.net : (node.nets?.[0] ?? "ETH")) as Network;
+    const primary = supportedNetwork(node.net) ? node.net : nets[0] ?? "UNKNOWN";
     setActiveNet(primary);
-    if (node.kind === "Wallet" && node.address) {
+    if (node.kind === "Wallet" && node.address && supportedNetwork(primary)) {
       if (!seededTx[primary]) loadNet(primary);
       if (!seededBal[primary]) loadBalance(primary);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id]);
+  }, [node.id, node.net]);
 
   function selectNet(net: Network) {
     setActiveNet(net);
@@ -193,8 +193,8 @@ export default function SidePanel(props: Props) {
     if (!balByNet[net]) loadBalance(net);
   }
 
-  const cur = byNet[activeNet];
-  const curBal = balByNet[activeNet];
+  const cur = supportedNetwork(activeNet) ? byNet[activeNet] : undefined;
+  const curBal = supportedNetwork(activeNet) ? balByNet[activeNet] : undefined;
   const txs = cur ? cur.transfers : null;
   const visibleTxs = useMemo(() => txs?.filter((t) => transferIsVisible(t, showAll)) ?? null, [txs, showAll]);
   const txLoading = isWallet && (cur ? cur.loading : true);
@@ -223,6 +223,9 @@ export default function SidePanel(props: Props) {
       </div>
 
       <div className="sp-title">
+        {(isWallet || isTx) && !supportedNetwork(node.net) && !nets.length && (
+          <div className="net-unknown-badge">{node.chainName ?? node.net ?? "UNKNOWN"} · {tr("Сеть не поддерживается")}</div>
+        )}
         {node.entityName && <div className="sp-entity">{node.entityName}</div>}
         <div className="sp-addr">
           <code className="mono">{node.address ?? node.hash ?? node.ip ?? node.uid ?? short(node.id)}</code>
@@ -273,7 +276,7 @@ export default function SidePanel(props: Props) {
 
       <div className="sp-tabs">
         <button className={tab === "overview" ? "active" : ""} onClick={() => setTab("overview")}>{tr("Обзор")}</button>
-        {isWallet && <button className={tab === "txs" ? "active" : ""} onClick={() => setTab("txs")}>{tr("Транзакции")}{visibleTxs ? ` (${visibleTxs.length})` : ""}</button>}
+        {isWallet && nets.length > 0 && <button className={tab === "txs" ? "active" : ""} onClick={() => setTab("txs")}>{tr("Транзакции")}{visibleTxs ? ` (${visibleTxs.length})` : ""}</button>}
         {isAgg && <button className={tab === "txs" ? "active" : ""} onClick={() => setTab("txs")}>{tr("Транзакции (")}{node.members?.length ?? 0})</button>}
         {isWallet && <button className={tab === "links" ? "active" : ""} onClick={() => setTab("links")}>{tr("Связи")}</button>}
         <button className={tab === "ai" ? "active" : ""} onClick={() => setTab("ai")}>{tr("ИИ-чат")}{chat.length ? ` (${chat.filter((m) => m.role === "user").length || "•"})` : ""}</button>
@@ -281,7 +284,7 @@ export default function SidePanel(props: Props) {
 
       <div className={`sp-body${tab === "ai" ? " sp-body-ai" : ""}${tab === "txs" ? " sp-body-txs" : ""}`}>
         {tab === "overview" && <OverviewTab {...props} isWallet={isWallet} isTx={node.kind === "Tx" && !!node.hash} />}
-        {tab === "txs" && isWallet && (
+        {tab === "txs" && isWallet && supportedNetwork(activeNet) && (
           <TxTab
             activeNet={activeNet}
             onNet={selectNet}
@@ -364,7 +367,7 @@ function OverviewTab({
   const [labelEdit, setLabelEdit] = useState(false);
   const [credsCopied, setCredsCopied] = useState(false);
   const [labelText, setLabelText] = useState("");
-  const [netEdit, setNetEdit] = useState<Network>(node.net && node.net !== "UNKNOWN" ? node.net : "ETH");
+  const [netEdit, setNetEdit] = useState<Network>(supportedNetwork(node.net) ? node.net : "ETH");
 
   const [bridgeBusy, setBridgeBusy] = useState(false);
   const [bridgeMsg, setBridgeMsg] = useState<string | null>(null);
@@ -373,7 +376,7 @@ function OverviewTab({
   useEffect(() => { setConfirmDel(false); setAnnText(""); setAnnKind("note"); setLabelEdit(false); setLabelText(""); setLabelErr(null); }, [node.id]);
 
   async function fetchLabel() {
-    if (!node.address || !node.net || node.net === "UNKNOWN") return;
+    if (!node.address || !supportedNetwork(node.net)) return;
     setLabelBusy(true); setLabelErr(null);
     try {
       const { label, bridge } = await store.addressLabel(node.net, node.address);
@@ -498,7 +501,7 @@ function OverviewTab({
                 <button type="submit" className="primary" disabled={!labelText.trim() || labelBusy}>{labelBusy ? "…" : tr("Сохранить в реестр")}</button>
                 <button type="button" onClick={() => setLabelEdit(false)}>{tr("Отмена")}</button>
               </div>
-              {node.net && node.net !== "UNKNOWN" && (
+              {supportedNetwork(node.net) && (
                 <p className="muted">
                   {tr("Метку можно взять в")} <a href={okxAddressUrl(node.net, node.address!) ?? "#"} target="_blank" rel="noreferrer">OKX Explorer ↗</a> {tr("— скопируйте её сюда, и она будет подтягиваться автоматически во всех делах.")}
                   {isAdmin && <>
@@ -575,7 +578,7 @@ function OverviewTab({
 // ── Транзакции tab — sortable/filterable, virtual-scrolled table for the net ──
 // Native gas tokens (per supported chain) — used for the Нативные/Токены client
 // filter over the fully-loaded history.
-const NATIVE_ASSETS = new Set(["ETH", "BNB", "POL", "MATIC", "TRX", "SOL"]);
+const NATIVE_ASSETS = new Set(["ETH", "BNB", "POL", "MATIC", "TRX", "SOL", "GRAM", "TON"]);
 const isNativeAsset = (a?: string) => NATIVE_ASSETS.has((a ?? "").toUpperCase());
 
 // Fixed transfer-row height (kept in sync with .transfer-table row CSS) so the
@@ -740,7 +743,7 @@ function TxTab({
   const filtered = useMemo(() => {
     let list = source.map((t, i) => ({ t, i })).filter(({ t }) => transferIsVisible(t, showAll));
     if (!(native && token)) list = list.filter((x) => {
-      const n = isNativeAsset(x.t.asset);
+      const n = !x.t.contract && isNativeAsset(x.t.asset);
       if (native) return n;
       if (token) return !n;
       return false; // both unchecked → nothing

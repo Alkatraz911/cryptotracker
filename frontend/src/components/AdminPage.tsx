@@ -287,7 +287,7 @@ function TokensTab() {
     <div className="admin-form">
       <select value={network} onChange={(e) => setNetwork(e.target.value)}>
         <option value="">{tr("Все сети")}</option>
-        {["SOLANA", "ETH", "BSC", "POLYGON", "ARBITRUM", "BASE", "TRON"].map((n) => <option key={n}>{n}</option>)}
+        {["TON", "SOLANA", "ETH", "BSC", "POLYGON", "ARBITRUM", "BASE", "TRON"].map((n) => <option key={n}>{n}</option>)}
       </select>
       <select value={status} onChange={(e) => setStatus(e.target.value as "" | TokenStatus)}>
         <option value="">{tr("Все статусы")}</option>

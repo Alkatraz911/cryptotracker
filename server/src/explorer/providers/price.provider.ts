@@ -14,7 +14,7 @@ const CG_IDS: Record<string, string> = {
   ETH: 'ethereum', WETH: 'ethereum',
   BNB: 'binancecoin', WBNB: 'binancecoin',
   POL: 'polygon-ecosystem-token', MATIC: 'matic-network', WMATIC: 'matic-network',
-  TRX: 'tron', SOL: 'solana', WSOL: 'solana',
+  GRAM: 'the-open-network', TRX: 'tron', SOL: 'solana', WSOL: 'solana',
   BTC: 'bitcoin', WBTC: 'wrapped-bitcoin',
   ARB: 'arbitrum', OP: 'optimism', LINK: 'chainlink', UNI: 'uniswap',
 };

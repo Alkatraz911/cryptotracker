@@ -19,7 +19,7 @@ import Toolbar from "./components/Toolbar";
 import { store, type AiMsg, type NodeNetCache, type ProjectMeta, type User } from "./lib/store";
 import { collapseTransactions, deleteAnnotation, emptyGraph, expandTransactions, finalize, hasAggregated, mergeEntities, mergeGraphs, normalizeGraph, removeNodesCascadeTx, unmergeEntity, upsertAnnotation } from "./lib/graphMerge";
 import { walletLabel, type BuiltGraph, type GAnnotation, type GEdge, type GNode } from "./lib/graph";
-import { addressUrl, networkColor, type Network } from "./lib/explorers";
+import { supportedNetwork, addressUrl, networkColor, type Network } from "./lib/explorers";
 import { applyTheme, getStoredTheme, type Theme } from "./lib/theme";
 import { exportCaseJson, exportCasePng, openCaseReport } from "./lib/caseExport";
 import { parseCaseJson } from "./lib/caseImport";
@@ -153,7 +153,7 @@ export default function App() {
         n.kind === "Wallet" &&
         n.address &&
         n.net &&
-        n.net !== "UNKNOWN" &&
+        supportedNetwork(n.net) &&
         !n.entityName &&
         !fetchingIds.current.has(n.id)
     );

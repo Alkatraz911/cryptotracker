@@ -1,11 +1,11 @@
 import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
-const ADDRESS = /^(0x[0-9a-fA-F]{40}|T[1-9A-HJ-NP-Za-km-z]{33}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
+const ADDRESS = /^((?:0|-1):[a-fA-F0-9]{64}|0x[0-9a-fA-F]{40}|T[1-9A-HJ-NP-Za-km-z]{33}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
 
 export class SetLabelDto {
   @IsString()
-  @Matches(ADDRESS, { message: 'address must be a valid EVM / TRON / Solana address' })
+  @Matches(ADDRESS, { message: 'address must be a valid EVM / TRON / TON / Solana address' })
   address!: string;
 
   @IsString()

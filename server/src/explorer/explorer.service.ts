@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EvmProvider, TransferItem } from './providers/evm.provider';
 import { TronProvider } from './providers/tron.provider';
+import { TonProvider, TON_USDT } from './providers/ton.provider';
 import { SolanaProvider } from './providers/solana.provider';
 import { OrbiterProvider, OrbiterHop } from './providers/orbiter.provider';
 import { DebridgeProvider } from './providers/debridge.provider';
@@ -17,7 +18,7 @@ const MAX_TRANSFERS = 2000;     // practical ceiling for "full history" in one l
 const MAX_LABELS = 20;          // cap address-tag lookups per request (they're slow/heavy)
 const INFER_NETWORKS = new Set(['TRON']); // deposit rule verified on TRON only (see DepositInferenceService)
 const INFER_MISS_TTL = 6 * 3600_000;     // don't re-analyse an address that didn't match for this long
-const TRACE_SUPPORTED = new Set(['ETH', 'BSC', 'POLYGON', 'ARBITRUM', 'BASE', 'TRON', 'SOLANA']);
+const TRACE_SUPPORTED = new Set(['ETH', 'BSC', 'POLYGON', 'ARBITRUM', 'BASE', 'TRON', 'TON', 'SOLANA']);
 const walletKey = (net: string, addr: string) =>
   /^0x[0-9a-fA-F]{40}$/.test(addr) ? `EVM:${addr.toLowerCase()}` : `${net}:${addr}`;
 
@@ -32,6 +33,7 @@ export class ExplorerService {
   constructor(
     private readonly evm: EvmProvider,
     private readonly tron: TronProvider,
+    private readonly ton: TonProvider,
     private readonly solana: SolanaProvider,
     private readonly orbiter: OrbiterProvider,
     private readonly debridge: DebridgeProvider,
@@ -81,7 +83,8 @@ export class ExplorerService {
 
   async fetchTx(network: string, hash: string): Promise<TransferItem | null> {
     try {
-      const item = network === 'TRON' ? await this.tron.fetchTx(hash)
+      const item = network === 'TON' ? await this.ton.fetchTx(hash)
+        : network === 'TRON' ? await this.tron.fetchTx(hash)
         : network === 'SOLANA' ? await this.solana.fetchTx(hash)
         : await this.evm.fetchTx(network, hash);
       if (!item) return null;
@@ -122,6 +125,7 @@ export class ExplorerService {
   private async explorerTag(network: string, address: string): Promise<string | null> {
     let r: { label: string | null } = { label: null };
     try {
+      if (network === 'TON') return null;
       if (network === 'TRON') r = await this.tron.fetchAddressLabel(address);
       else if (network === 'SOLANA') r = await this.solana.fetchAddressLabel(address);
       else r = await this.evm.fetchAddressLabel(network, address);
@@ -164,22 +168,25 @@ export class ExplorerService {
   ): Promise<{ holdings: { asset: string; amount: number; usdValue: number | null }[]; totalUsd: number | null; diag: string | null }> {
     try {
       const [native, tokens] = await Promise.all([
-        network === 'TRON' ? this.tron.fetchBalance(address)
+        network === 'TON' ? this.ton.fetchBalance(address)
+          : network === 'TRON' ? this.tron.fetchBalance(address)
           : network === 'SOLANA' ? this.solana.fetchBalance(address)
           : this.evm.fetchBalance(network, address),
-        network === 'TRON' ? this.tron.fetchTokenBalances(address)
+        network === 'TON' ? this.ton.fetchTokenBalances(address)
+          : network === 'TRON' ? this.tron.fetchTokenBalances(address)
           : network === 'SOLANA' ? this.solana.fetchTokenBalances(address)
           : this.evm.fetchTokenBalances(network, address),
       ]);
 
-      const raw: { asset: string; amount: number }[] = [];
+      const raw: { asset: string; amount: number; contract?: string }[] = [];
       if (native.amount != null) raw.push({ asset: native.asset, amount: native.amount });
       raw.push(...tokens);
 
       const prices = await this.price.pricesFor([...new Set(raw.map((h) => h.asset))]);
       let totalUsd: number | null = null;
       const holdings = raw.map((h) => {
-        const p = prices.get(h.asset.toUpperCase());
+        const p = network === 'TON' && h.contract && h.contract !== TON_USDT
+          ? undefined : prices.get(h.asset.toUpperCase());
         const usdValue = p != null ? h.amount * p : null;
         if (usdValue != null) totalUsd = (totalUsd ?? 0) + usdValue;
         return { asset: h.asset, amount: h.amount, usdValue };
@@ -206,6 +213,7 @@ export class ExplorerService {
       const res: { transfers: TransferItem[]; diag: string | null; status?: SourceStatus; source?: string } =
         network === 'TRON'
           ? await this.tron.fetchWalletTransfers(address, o)
+          : network === 'TON' ? await this.ton.fetchWalletTransfers(address, o)
           : network === 'SOLANA'
           ? await this.solana.fetchWalletTransfers(address, o)
           : await this.evm.fetchWalletTransfers(network, address, o);

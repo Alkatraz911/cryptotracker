@@ -1,6 +1,6 @@
 import { tr } from "../lib/i18n";
 import { useState } from "react";
-import { parseExplorerUrl, networkFromAddress, type ExplorerRef, type Network } from "../lib/explorers";
+import { tonAddress, tonHash, parseExplorerUrl, networkFromAddress, type ExplorerRef, type Network } from "../lib/explorers";
 import { store, type TxTransfer } from "../lib/store";
 import { txSubgraph, walletNode } from "../lib/graphMerge";
 import TransferPreviewModal from "./TransferPreviewModal";
@@ -22,9 +22,12 @@ function parseRawInput(input: string): ExplorerRef | null {
   const u = input.trim();
   if (/^0x[0-9a-fA-F]{40}$/.test(u)) return { kind: "address", network: "UNKNOWN", id: u };
   if (/^0x[0-9a-fA-F]{64}$/.test(u)) return { kind: "tx",      network: "UNKNOWN", id: u };
-  // A bare 64-hex string (no 0x) is a TRON transaction hash — TRON addresses are
-  // base58 (start with T), and EVM hashes are pasted with the 0x prefix.
-  if (/^[0-9a-fA-F]{64}$/.test(u)) return { kind: "tx", network: "TRON", id: u };
+  // Bare hex hashes are shared by TON and TRON.
+  if (/^[0-9a-fA-F]{64}$/.test(u)) return { kind: "tx", network: "UNKNOWN", id: u };
+  const address = tonAddress(u);
+  if (address) return { kind: "address", network: "TON", id: address };
+  const hash = tonHash(u);
+  if (hash && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(u)) return { kind: "tx", network: "TON", id: hash };
   const net = networkFromAddress(u);
   if (net === "UNKNOWN") return null;
   return { kind: guessKind(u, net), network: net, id: u };
@@ -57,6 +60,7 @@ export default function ManualAdd({ onAdd }: Props) {
     const r = parseExplorerUrl(u) ?? parseRawInput(u);
     if (!r) { setErr(tr("Вставьте ссылку, адрес кошелька или хеш транзакции")); return; }
     if (r.network === "UNKNOWN") {
+      setNetChoice(/^[a-f0-9]{64}$/i.test(r.id) ? "TRON" : "ETH");
       setRef(r);
       return;
     }
@@ -149,7 +153,7 @@ export default function ManualAdd({ onAdd }: Props) {
 
       {needNetPick && (
         <div className="manualform">
-          <div className="reftag">{ref!.kind === "tx" ? tr("Транзакция") : tr("Кошелёк")} · EVM — выберите сеть</div>
+          <div className="reftag">{ref!.kind === "tx" ? tr("Транзакция") : tr("Кошелёк")} — {tr("Выберите сеть")}</div>
           <div className="reftag mono">{ref!.id}</div>
           <div className="ltrow" style={{ marginTop: 8 }}>
             <select
@@ -157,7 +161,7 @@ export default function ManualAdd({ onAdd }: Props) {
               onChange={(e) => setNetChoice(e.target.value as Network)}
               style={{ flex: 1 }}
             >
-              {EVM_NETWORKS.map((n) => <option key={n} value={n}>{n}</option>)}
+              {(/^[a-f0-9]{64}$/i.test(ref!.id) ? ["TRON", "TON"] : EVM_NETWORKS).map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
             <button
               className="primary"

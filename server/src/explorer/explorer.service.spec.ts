@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ExplorerService } from './explorer.service';
 import { EvmProvider } from './providers/evm.provider';
 import { TronProvider } from './providers/tron.provider';
+import { TonProvider } from './providers/ton.provider';
 import { SolanaProvider } from './providers/solana.provider';
 import { OrbiterProvider } from './providers/orbiter.provider';
 import { DebridgeProvider } from './providers/debridge.provider';
@@ -38,6 +39,7 @@ describe('ExplorerService', () => {
         ExplorerService,
         { provide: EvmProvider, useValue: mockEvm },
         { provide: TronProvider, useValue: mockTron },
+        { provide: TonProvider, useValue: {} },
         { provide: SolanaProvider, useValue: mockSolana },
         { provide: OrbiterProvider, useValue: mockOrbiter },
         { provide: DebridgeProvider, useValue: mockDebridge },

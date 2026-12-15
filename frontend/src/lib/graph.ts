@@ -3,7 +3,7 @@
 // must collapse to ONE node, so shared IPs and shared deposit wallets surface
 // links between different exchange accounts.
 import {
-  addressUrl, hashFromUrl, networkColor, networkFromAddress,
+  tonAddress, tonHash, addressUrl, hashFromUrl, networkColor, networkFromAddress,
   networkFromUrl, normalizeNetwork, txUrl, walletNodeId, type Network,
 } from "./explorers";
 import type { Mapping } from "./csv";
@@ -192,7 +192,7 @@ export function buildGraph(
   rows.forEach((row, i) => {
     const uid = val(row, m.uid);
     const exchange = val(row, m.exchange) || "exchange";
-    const address = val(row, m.address);
+    let address = val(row, m.address);
     const ip = val(row, m.ip);
     const coin = val(row, m.coin);
     const amount = parseFloat(val(row, m.amount)) || undefined;
@@ -207,6 +207,10 @@ export function buildGraph(
 
     if (!hash && url) hash = hashFromUrl(url) ?? "";
 
+    if (net === "TON") {
+      address = tonAddress(address) ?? address;
+      hash = tonHash(hash) ?? hash;
+    }
     // --- nodes ---
     let userId = "";
     if (uid) {
