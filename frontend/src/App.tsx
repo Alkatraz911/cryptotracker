@@ -22,6 +22,7 @@ import { walletLabel, type BuiltGraph, type GAnnotation, type GEdge, type GNode 
 import { addressUrl, networkColor, type Network } from "./lib/explorers";
 import { applyTheme, getStoredTheme, type Theme } from "./lib/theme";
 import { exportCaseJson, exportCasePng, openCaseReport } from "./lib/caseExport";
+import { parseCaseJson } from "./lib/caseImport";
 
 type PromptCfg = {
   title: string; label?: string; defaultValue?: string; confirmText?: string;
@@ -236,6 +237,33 @@ export default function App() {
 
   // GraphView registers a whole-graph PNG snapshotter here (for the case export).
   const pngRef = useRef<(() => string) | null>(null);
+  const caseFile = useRef<HTMLInputElement>(null);
+
+  async function importCase(file: File) {
+    try {
+      const imported = parseCaseJson(await file.text());
+      requestNav(() => {
+        newProject();
+        exitSelect();
+        setName(imported.name);
+        setGraph(imported.graph);
+        setCollapsed(hasAggregated(imported.graph));
+        setChats(previous => {
+          const next = { ...previous };
+          for (const [id, messages] of Object.entries(imported.chats)) {
+            const existing = previous[id] ?? [];
+            const seen = new Set(existing.map(m => JSON.stringify(m)));
+            next[id] = [...existing, ...messages.filter(m => !seen.has(JSON.stringify(m)))];
+          }
+          return next;
+        });
+        markDirty();
+        flash(tr("Дело импортировано из JSON"));
+      });
+    } catch {
+      flash(tr("Не удалось открыть файл. Выберите JSON дела из CryptoTracker."));
+    }
+  }
 
   // ── Case export (feature #2, part 3) ───────────────────────────────────────
   // The data-source list (with timestamps) is best-effort; a failure doesn't
@@ -713,6 +741,15 @@ export default function App() {
 
         <button className="filebtn" style={{ marginTop: 10 }} onClick={() => setImportOpen(true)}>
           {tr("↑ Импорт CSV / XLSX")}
+        </button>
+        <input hidden ref={caseFile} type="file" accept=".json,application/json"
+          onChange={e => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (file) void importCase(file);
+          }} />
+        <button className="filebtn" style={{ marginTop: 6 }} onClick={() => caseFile.current?.click()}>
+          {tr("↑ Импорт дела (JSON)")}
         </button>
         <button className="filebtn" style={{ marginTop: 6 }} onClick={() => setOrbiterOpen(true)}>
           {tr("⇄ Кроссчейн (мосты)")}

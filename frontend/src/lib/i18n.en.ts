@@ -3,6 +3,9 @@
 // Placeholders in braces ({n}, {name}) are filled by tr() and must survive
 // translation; their order may change.
 export const EN: Record<string, string> = {
+  "↑ Импорт дела (JSON)": "↑ Import case (JSON)",
+  "Дело импортировано из JSON": "Case imported from JSON",
+  "Не удалось открыть файл. Выберите JSON дела из CryptoTracker.": "Could not open file. Select a CryptoTracker case JSON file.",
   " (бесплатная)": " (free)",
   " за период": " for the period",
   "(Tampermonkey): он сам соберёт теги со страниц OKX.": "(Tampermonkey): it collects the tags from OKX pages for you.",
